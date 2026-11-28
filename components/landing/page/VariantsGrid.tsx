@@ -19,6 +19,7 @@ interface VariantsGridProps {
   clearFilters: () => void;
   primary: string;
   theme?: string;
+  emptyMessage?: string;
 }
 
 export default function VariantsGrid({
@@ -34,6 +35,7 @@ export default function VariantsGrid({
   clearFilters,
   primary,
   theme = "original",
+  emptyMessage,
 }: VariantsGridProps) {
   const [manualView, setManualView] = useState<"list" | "grid" | null>(null);
   const useGridView = manualView !== "list";
@@ -105,7 +107,7 @@ export default function VariantsGrid({
       {safeProducts.length === 0 ? (
         <div className="bg-white border border-gray-100 p-8 text-center rounded-xl shadow-sm">
           <FaSearch className="text-3xl text-gray-200 mx-auto mb-2" />
-          <p className="text-gray-400 text-sm">আপনার সার্চের সাথে মিলে এমন কোনো পণ্য পাওয়া যায়নি।</p>
+          <p className="text-gray-400 text-sm">{emptyMessage || "আপনার সার্চের সাথে মিলে এমন কোনো পণ্য পাওয়া যায়নি।"}</p>
           <button onClick={clearFilters} className="mt-3 text-sm font-bold px-4 py-1.5 rounded-lg text-white transition-all hover:opacity-90 active:scale-95" style={{ background: primary }}>
             ফিল্টার রিসেট করুন
           </button>

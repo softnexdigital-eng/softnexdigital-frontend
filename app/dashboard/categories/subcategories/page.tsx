@@ -7,9 +7,8 @@ import { showToast } from '@/lib/toast';
 import ImageUpload from '@/components/ui/ImageUpload';
 import {
   FiEdit2, FiTrash2, FiPlus, FiLayers, FiSearch, FiImage,
-  FiType, FiHash, FiCheck, FiX, FiChevronUp, FiChevronDown,
-  FiEye, FiEyeOff, FiFolder, FiArrowLeft, FiGrid, FiAlertCircle,
-  FiMenu
+  FiType, FiList, FiCheck, FiX, FiAlertCircle,
+  FiArrowLeft, FiGrid, FiEye, FiFolder
 } from 'react-icons/fi';
 import Link from 'next/link';
 
@@ -29,12 +28,8 @@ interface Category {
 
 type FormData = {
   name: string;
-  slug: string;
-  description: string;
   parentId: string;
   image: string;
-  isActive: boolean;
-  order: number;
 };
 
 export default function SubCategoriesPage() {
@@ -45,15 +40,14 @@ export default function SubCategoriesPage() {
   const [editing, setEditing] = useState<Category | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [filterParent, setFilterParent] = useState<string>('all');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [multiNames, setMultiNames] = useState<string[]>([]);
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<FormData>({
-    defaultValues: { name: '', slug: '', description: '', parentId: '', image: '', isActive: true, order: 0 }
+    defaultValues: { name: '', parentId: '', image: '' }
   });
 
-  const watchedName = watch('name');
   const watchedImage = watch('image');
 
   const fetchCategories = useCallback(async () => {
@@ -83,28 +77,8 @@ export default function SubCategoriesPage() {
 
   useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
-  // Auto-generate slug from name
-  useEffect(() => {
-    if (watchedName && !editing) {
-      const slug = watchedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      setValue('slug', slug);
-    }
-  }, [watchedName, editing, setValue]);
-
-  // Get root categories only (no parentId)
+  // Get root categories only (no parentId) for parent dropdown
   const rootCategories = categories.filter(c => !c.parentId);
-
-  const getFlatCategories = (cats: Category[]): Category[] => {
-    const result: Category[] = [];
-    const flatten = (list: Category[]) => {
-      for (const c of list) {
-        result.push(c);
-        if (c.children) flatten(c.children);
-      }
-    };
-    flatten(cats);
-    return result.filter(c => c.id !== editing?.id);
-  };
 
   // Count products in subcategories
   const totalProducts = subCategories.reduce((sum, s) => sum + (s._count?.products || 0), 0);
@@ -120,31 +94,13 @@ export default function SubCategoriesPage() {
 
   const openCreate = (parentId?: string) => {
     setEditing(null);
-    setShowAdvanced(false);
-    reset({
-      name: '',
-      slug: '',
-      description: '',
-      parentId: parentId || '',
-      image: '',
-      isActive: true,
-      order: 0
-    });
+    reset({ name: '', parentId: parentId || '', image: '' });
     setShowForm(true);
   };
 
   const openEdit = (cat: Category) => {
     setEditing(cat);
-    setShowAdvanced(!!cat.description || !!cat.image || cat.order > 0);
-    reset({
-      name: cat.name,
-      slug: cat.slug,
-      description: cat.description || '',
-      parentId: cat.parentId || '',
-      image: cat.image || '',
-      isActive: cat.isActive,
-      order: cat.order
-    });
+    reset({ name: cat.name, parentId: cat.parentId || '', image: cat.image || '' });
     setShowForm(true);
   };
 
@@ -153,21 +109,34 @@ export default function SubCategoriesPage() {
       showToast.error('Please select a parent category');
       return;
     }
+    if (multiNames.length === 0 && !data.name.trim()) {
+      showToast.error('Please enter a sub-category name');
+      return;
+    }
     setSaving(true);
     try {
-      if (!data.slug && data.name) {
-        data.slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      }
-      const payload = { ...data };
-      if (editing) {
-        const res = await api.put(`/categories/${editing.id}`, payload);
-        if (res.data.success) showToast.success('Sub-category updated!');
+      if (multiNames.length > 0) {
+        let ok = true;
+        for (const name of multiNames) {
+          const res = await api.post('/categories', { name, parentId: data.parentId, image: data.image || null });
+          if (!res.data.success) ok = false;
+        }
+        if (ok) showToast.success(`${multiNames.length} sub-categories created!`);
+        else showToast.error('Some sub-categories failed to create.');
       } else {
-        const res = await api.post('/categories', payload);
-        if (res.data.success) showToast.success('Sub-category created!');
+        const payload = { name: data.name, parentId: data.parentId, image: data.image || null };
+        if (editing) {
+          const res = await api.put(`/categories/${editing.id}`, payload);
+          if (res.data.success) showToast.success('Sub-category updated!');
+        } else {
+          const res = await api.post('/categories', payload);
+          if (res.data.success) showToast.success('Sub-category created!');
+        }
       }
       setShowForm(false);
       setEditing(null);
+      reset({ name: '', parentId: '', image: '' });
+      setMultiNames([]);
       fetchCategories();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to save sub-category';
@@ -210,7 +179,7 @@ export default function SubCategoriesPage() {
         <button
           onClick={() => openCreate()}
           disabled={rootCategories.length === 0}
-          className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-sm hover:bg-blue-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 text-white text-sm font-medium rounded-sm hover:bg-purple-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <FiPlus className="w-4 h-4" /> New Sub-Category
         </button>
@@ -305,7 +274,7 @@ export default function SubCategoriesPage() {
 
             <form onSubmit={handleSubmit(onSubmit)} className="p-6">
               <div className="space-y-5">
-                {/* Parent Category - Prominent, first field */}
+                {/* Parent Category - Required, first field */}
                 <div>
                   <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
                     <FiFolder className="w-4 h-4 text-gray-400" />
@@ -335,121 +304,92 @@ export default function SubCategoriesPage() {
                     Sub-Category Name <span className="text-red-500">*</span>
                   </label>
                   <input
-                    {...register('name', { required: 'Name is required' })}
+                    {...register('name')}
                     className="w-full px-4 py-3 border border-gray-200 rounded-sm focus:ring-2 focus:ring-purple-500 outline-none text-sm font-medium"
                     placeholder="e.g. Smartphones, T-Shirts, Sofas"
                     autoFocus
                   />
-                  {errors.name && (
-                    <p className="mt-1.5 text-xs text-red-500 flex items-center gap-1">
-                      <FiAlertCircle className="w-3 h-3" /> {errors.name.message}
+                  <p className="mt-1 text-xs text-gray-400">Single sub-category name. To add several at once, use the field below.</p>
+                </div>
+
+                {/* Multiple Names - one per line */}
+                <div>
+                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
+                    <FiList className="w-4 h-4 text-gray-400" />
+                    Add Multiple Sub-Categories
+                  </label>
+                  <textarea
+                    value={multiNames.join('\n')}
+                    onChange={(e) =>
+                      setMultiNames(
+                        e.target.value
+                          .split('\n')
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      )
+                    }
+                    rows={3}
+                    className="w-full px-4 py-3 border border-gray-200 rounded-sm focus:ring-2 focus:ring-purple-500 outline-none text-sm font-medium"
+                    placeholder={"One name per line, e.g.\nEyes\nHair\nFace"}
+                  />
+                  {multiNames.length > 0 ? (
+                    <p className="mt-1 text-xs text-purple-600">
+                      {multiNames.length} sub-categories will be created under the selected parent.
                     </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-gray-400">Optional. Enter one name per line to create many sub-categories at once.</p>
                   )}
                 </div>
 
-                {/* Slug */}
-                <div>
+                {/* Optional Image */}
+                <div className="mt-3">
                   <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
-                    <FiHash className="w-4 h-4 text-gray-400" />
-                    URL Slug
+                    <FiImage className="w-4 h-4 text-gray-400" />
+                    Sub-Category Image
                   </label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-mono">/</span>
-                    <input
-                      {...register('slug')}
-                      className="w-full pl-8 pr-4 py-3 border border-gray-200 rounded-sm focus:ring-2 focus:ring-purple-500 outline-none text-sm font-mono bg-gray-50"
-                      placeholder="auto-generated-from-name"
+                    <ImageUpload
+                      value={watchedImage || ''}
+                      onChange={(v) => setValue('image', typeof v === 'string' ? v : (v[0] || ''), { shouldValidate: true })}
+                      folder="ecom/categories"
+                      label="Upload Sub-Category Image"
+                      accept="image/*"
                     />
+                    <input type="hidden" {...register('image')} />
+                    {watchedImage && (
+                      <div className="mt-2 w-20 h-20 rounded-sm overflow-hidden border border-gray-200 bg-white">
+                        <img
+                          src={watchedImage}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <p className="mt-1 text-xs text-gray-400">Auto-generated from name. You can edit if needed.</p>
+                  <p className="mt-1 text-xs text-gray-400">Optional. Leave blank for no image.</p>
                 </div>
 
                 {/* Active Status - Toggle */}
                 <div className="flex items-center justify-between p-4 bg-gray-50 rounded-sm">
                   <div className="flex items-center gap-3">
-                    {watch('isActive') ? (
-                      <FiEye className="w-5 h-5 text-red-500" />
-                    ) : (
-                      <FiEyeOff className="w-5 h-5 text-gray-400" />
-                    )}
+                    <FiEye className="w-5 h-5 text-red-500" />
                     <div>
                       <p className="text-sm font-medium text-gray-700">Visibility</p>
-                      <p className="text-xs text-gray-500">
-                        {watch('isActive') ? 'Visible to customers' : 'Hidden from customers'}
-                      </p>
+                      <p className="text-xs text-gray-500">Sub-category is visible to customers</p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
-                      {...register('isActive')}
+                      defaultChecked
                       type="checkbox"
                       className="sr-only peer"
                     />
                     <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-purple-300 rounded-sm peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-sm after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
                   </label>
                 </div>
-              </div>
-
-              {/* Advanced Options */}
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="flex items-center gap-2 text-sm font-medium text-purple-600 hover:text-purple-700 transition-colors"
-                >
-                  {showAdvanced ? <FiChevronUp className="w-4 h-4" /> : <FiChevronDown className="w-4 h-4" />}
-                  Advanced Options
-                  {!showAdvanced && <span className="text-xs text-gray-400">(Image, Description, Order)</span>}
-                </button>
-
-                {showAdvanced && (
-                  <div className="mt-4 space-y-4 p-4 bg-gray-50 rounded-sm border border-gray-100">
-                    {/* Image */}
-                    <div>
-                      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                        <FiImage className="w-4 h-4 text-gray-400" />
-                        Category Image
-                      </label>
-                      <ImageUpload
-                        value={watchedImage || ''}
-                        onChange={(v) => setValue('image', typeof v === 'string' ? v : (v[0] || ''))}
-                        folder="ecom/categories"
-                        label="Upload Category Image"
-                        accept="image/*"
-                      />
-                      <input type="hidden" {...register('image')} />
-                    </div>
-
-                    {/* Description */}
-                    <div>
-                      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                        <FiType className="w-4 h-4 text-gray-400" />
-                        Description
-                      </label>
-                      <textarea
-                        {...register('description')}
-                        rows={3}
-                        className="w-full px-4 py-2.5 border border-gray-200 rounded-sm focus:ring-2 focus:ring-purple-500 outline-none text-sm resize-none bg-white"
-                        placeholder="Brief description (optional)"
-                      />
-                    </div>
-
-                    {/* Display Order */}
-                    <div>
-                      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                        <FiMenu className="w-4 h-4 text-gray-400" />
-                        Display Order
-                      </label>
-                      <input
-                        {...register('order')}
-                        type="number"
-                        className="w-full px-4 py-2.5 border border-gray-200 rounded-sm focus:ring-2 focus:ring-purple-500 outline-none text-sm bg-white"
-                        placeholder="0"
-                      />
-                      <p className="mt-1 text-xs text-gray-400">Lower numbers appear first. Default is 0.</p>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Form Actions */}
@@ -573,11 +513,6 @@ export default function SubCategoriesPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-gray-900 truncate">{sub.name}</h3>
-                    {!sub.isActive && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-sm">
-                        <FiEyeOff className="w-2.5 h-2.5" /> Hidden
-                      </span>
-                    )}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[11px] font-medium bg-blue-50 text-blue-600 px-2 py-0.5 rounded-sm">
@@ -616,7 +551,7 @@ export default function SubCategoriesPage() {
                         className="p-2 text-gray-500 bg-gray-100 hover:bg-gray-200 rounded-sm transition-all"
                         title="Cancel"
                       >
-                        <FiX className="w-4 h-4" />
+                        <FiX className="w-4 w-4" />
                       </button>
                     </div>
                   ) : (

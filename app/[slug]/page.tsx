@@ -183,12 +183,11 @@ import ContactSection from "@/components/landing/page/ContactSection";
 import StoreFooter from "@/components/landing/page/StoreFooter";
 import Header from "@/components/landing/page/Header";
 import HeroBanner from "@/components/landing/page/HeroBanner";
-import CategoryTiles from "@/components/landing/page/CategoryTiles";
+import CategoryMegaMenu from "@/components/landing/page/CategoryMegaMenu";
 import WishlistDrawer from "@/components/landing/page/WishlistDrawer";
 import CartDrawer from "@/components/landing/page/CartDrawer";
 import BestProductsSection from "@/components/landing/page/BestProductsSection";
 import PreOrderSection from "@/components/landing/page/PreOrderSection";
-import CategoryNavStrip from "@/components/landing/page/CategoryNavStrip";
 import { FiPackage, FiShoppingCart, FiTag, FiX } from "react-icons/fi";
 
 // ===== নতুন BannerSlider কম্পোনেন্ট =====
@@ -653,6 +652,14 @@ export default function PublicLandingPage() {
     });
   }, [allProducts]);
 
+  const rawCategories = data?.categories || [];
+  const categories = rawCategories.map((c: any) => ({
+    ...c,
+    subcategories: Array.isArray(c.children)
+      ? c.children.map((sc: any) => ({ id: sc.id, name: sc.name }))
+      : [],
+  }));
+
   const filteredProducts: Product[] = useMemo(() => {
     let results = [...allProducts];
     const hasVariants = (p: Product) => Array.isArray(p.variants) && p.variants.length > 0;
@@ -661,10 +668,10 @@ export default function PublicLandingPage() {
       results = fuse.search(debouncedSearch).map((r) => r.item).filter(hasVariants);
     }
     if (selectedCategory) {
-      const allCats = (data?.categories || []) as Array<{ id: string; name: string; subcategories?: Array<{ id: string; name: string }> }>;
+      const allCats = categories;
       const selectedCat = allCats.find((c) => c.id === selectedCategory || c.name === selectedCategory);
-      const childIds = new Set<string>((selectedCat?.subcategories || []).map((sc) => sc.id));
-      const childNames = new Set<string>((selectedCat?.subcategories || []).map((sc) => sc.name));
+      const childIds = new Set<string>((selectedCat?.subcategories || []).map((sc: any) => sc.id));
+      const childNames = new Set<string>((selectedCat?.subcategories || []).map((sc: any) => sc.name));
       results = results.filter((p) =>
         (p.categories || []).some((pc) => {
           const c = pc as { id?: string; name?: string; category?: { id?: string; name?: string } };
@@ -715,6 +722,16 @@ export default function PublicLandingPage() {
     data,
     getProductMinInStockPrice,
   ]);
+
+  const emptyMessage = useMemo(() => {
+    if (selectedCategory || selectedSubcategory) {
+      return "এই ক্যাটাগরিতে / উপ-ক্যাটাগরিতে এখনো কোনো পণ্য পাওয়া যায়নি।";
+    }
+    if (debouncedSearch.trim()) {
+      return "আপনার সার্চের সাথে মিলে এমন কোনো পণ্য পাওয়া যায়নি।";
+    }
+    return "ক্যাটাগরিতে পণ্য নেই।";
+  }, [selectedCategory, selectedSubcategory, debouncedSearch]);
 
   const filteredVariants: Variant[] = useMemo(
     () => filteredProducts.flatMap((p) => (Array.isArray(p.variants) ? p.variants : [])),
@@ -1441,6 +1458,15 @@ export default function PublicLandingPage() {
     }
   }, []);
 
+  const scrollToProductGrid = useCallback(() => {
+    const grid = document.querySelector('[data-product-grid="true"]');
+    if (grid instanceof HTMLElement) {
+      grid.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, []);
+
   // ভ্যারিয়েন্ট বদলে সিলেক্টেড ভ্যারিয়েন্ট আপডেট (স্ক্রল/ভিউমোড পরিবর্তন ছাড়া)
   // গ্যালারি ইমেজ ক্লিকে ভ্যারিয়েন্ট বদলে অ্যাট্রিবিউট প্রি-সিলেক্ট করা হয় না — ইউজার নিজেই বেছে নেবে
   const switchVariant = useCallback(
@@ -1700,7 +1726,6 @@ export default function PublicLandingPage() {
       ? pf.trustBar
       : [];
   const faqs: { q: string; a: string }[] = [];
-  const categories = data.categories || [];
   const brands = data.brands || [];
 
   const getAllImages = (): string[] => {
@@ -1874,12 +1899,19 @@ export default function PublicLandingPage() {
       {/* First-screen group: strip + banner + category + আজকের অফার (tight) */}
       <div className="flex flex-col gap-5 lg:gap-6">
         {categories.length > 1 && (
-          <CategoryNavStrip
+          <CategoryMegaMenu
             categories={categories}
             selectedCategory={selectedCategory}
+            selectedSubcategory={selectedSubcategory}
             onSelectCategory={(id) => {
               setSelectedCategory(id);
               setSelectedSubcategory(null);
+              scrollToProductGrid();
+            }}
+            onSelectSubcategory={(catId, subId) => {
+              setSelectedCategory(catId);
+              setSelectedSubcategory(subId);
+              scrollToProductGrid();
             }}
             primary={PRIMARY}
           />
@@ -1898,6 +1930,7 @@ export default function PublicLandingPage() {
             if (banner.categoryId) {
               setSelectedCategory(banner.categoryId);
               setSelectedSubcategory(null);
+              scrollToProductGrid();
               const sp = new URLSearchParams(searchParams.toString());
               sp.delete("variant");
               router.replace(sp.toString() ? `/${storeSlug}?${sp.toString()}` : `/${storeSlug}`, { scroll: false });
@@ -1906,19 +1939,6 @@ export default function PublicLandingPage() {
             }
           }}
           primary={PRIMARY}
-          placeholder
-        />
-
-        <CategoryTiles
-          categories={categories.slice(0, 7).map((category) => ({
-            id: category.id,
-            name: category.name,
-            image: category.image || category.imageUrl || category.thumbnail || null,
-          }))}
-          onSelectCategory={(id) => {
-            setSelectedCategory(selectedCategory === id ? null : id);
-            setSelectedSubcategory(null);
-          }}
           placeholder
         />
 
@@ -1956,6 +1976,7 @@ export default function PublicLandingPage() {
             clearFilters={clearFilters}
             primary={PRIMARY}
             theme={currentTheme}
+            emptyMessage={emptyMessage}
           />
         </AnimSection>
       </div>
