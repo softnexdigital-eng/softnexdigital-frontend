@@ -124,7 +124,7 @@ export default function CreateProductDemoPage() {
           <li>
             Base URL:{' '}
             <code className="bg-blue-100 px-1.5 py-0.5 rounded">
-              {process.env.NEXT_PUBLIC_API_URL || 'https://softnexdigital-backend.vercel.app/api'}
+              {process.env.NEXT_PUBLIC_API_URL || 'softnexdigital-backend.vercel.app/api'}
             </code>
           </li>
           <li>
@@ -202,7 +202,7 @@ export default function CreateProductDemoPage() {
           Possible Problems (সমস্যা থাকলে যাচাই করুন)
         </h3>
         <ul className="text-sm text-amber-700 space-y-2 list-disc list-inside">
-          <li>Backend server running? (https://softnexdigital-backend.vercel.app)</li>
+          <li>Backend server running? (softnexdigital-backend.vercel.app)</li>
           <li>Logged in with valid token? (localStorage 'token')</li>
           <li>Brands/categories exist? Create them first if missing.</li>
           <li>selectedBranchId set? (optional)</li>

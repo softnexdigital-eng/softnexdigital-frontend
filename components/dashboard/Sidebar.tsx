@@ -440,7 +440,7 @@ export default function Sidebar() {
       <aside
         ref={sidebarRef}
         className={`
-          fixed md:sticky top-0 left-0 z-50 h-screen
+          fixed md:sticky top-0 left-0 z-50 h-screen shrink-0
           flex flex-col
           transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)]
           bg-black border-r border-white/10

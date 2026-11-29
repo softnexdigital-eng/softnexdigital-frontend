@@ -20,7 +20,7 @@ export default function DashboardLayout({
           <SuperAdminNotificationsProvider>
             <div className="flex h-screen overflow-hidden bg-white">
               <Sidebar />
-              <main className="flex-1 overflow-y-auto bg-gray-50 min-w-0">
+              <main className="flex-1 min-w-0 h-screen overflow-y-auto bg-gray-50">
                 <DashboardHeader />
                 <div className="p-4 md:p-6 pt-4 max-w-full">
                   {children}
